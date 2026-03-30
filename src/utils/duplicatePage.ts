@@ -23,6 +23,7 @@ export function duplicatePageWithEmptyValues(source: Page): Page {
   return {
     id: uuidv4(),
     title: title ? `Copy of ${title}` : 'Untitled',
+    templateName: source.templateName ?? null,
     fields: source.fields.map(fieldStructureEmpty),
     tags: normalizeTags(source.tags.map(({ key }) => ({ key, value: '' }))),
     createdAt: t,

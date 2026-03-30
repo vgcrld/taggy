@@ -1,26 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { InlineConfirmDelete } from '../InlineConfirmDelete'
-import { filterPagesByTags } from '../../utils/tagUtils'
+import { applyPageFilters } from '../../utils/tagUtils'
 import { useAppStore } from '../../store/useAppStore'
 
 export function Sidebar() {
   const pages = useAppStore((s) => s.pages)
   const tagFilters = useAppStore((s) => s.tagFilters)
+  const templateFilterNames = useAppStore((s) => s.templateFilterNames)
   const activePageId = useAppStore((s) => s.activePageId)
   const setActivePageId = useAppStore((s) => s.setActivePageId)
   const addPage = useAppStore((s) => s.addPage)
   const duplicatePage = useAppStore((s) => s.duplicatePage)
   const deletePages = useAppStore((s) => s.deletePages)
 
-  const filteredByTags = useMemo(() => filterPagesByTags(pages, tagFilters), [pages, tagFilters])
+  const filteredPages = useMemo(
+    () => applyPageFilters(pages, tagFilters, templateFilterNames),
+    [pages, tagFilters, templateFilterNames],
+  )
 
   const filtersExcludeEveryPage = useMemo(() => {
     return (
       pages.length > 0 &&
-      filteredByTags.length === 0 &&
-      Object.keys(tagFilters).some((k) => (tagFilters[k]?.length ?? 0) > 0)
+      filteredPages.length === 0 &&
+      (Object.keys(tagFilters).some((k) => (tagFilters[k]?.length ?? 0) > 0) ||
+        templateFilterNames.length > 0)
     )
-  }, [pages.length, filteredByTags.length, tagFilters])
+  }, [pages.length, filteredPages.length, tagFilters, templateFilterNames])
 
   /**
    * Prefer filtered list; if filters match nothing, show all pages (otherwise the sidebar is empty and
@@ -29,7 +34,7 @@ export function Sidebar() {
   const displayPages = useMemo(() => {
     if (pages.length === 0) return []
 
-    const f = filteredByTags
+    const f = filteredPages
     if (f.length === 0) {
       return pages
     }
@@ -39,7 +44,7 @@ export function Sidebar() {
     const active = pages.find((p) => p.id === activePageId)
     if (!active) return f
     return [active, ...f]
-  }, [pages, filteredByTags, activePageId])
+  }, [pages, filteredPages, activePageId])
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const anchorIndexRef = useRef<number | null>(null)
@@ -138,7 +143,7 @@ export function Sidebar() {
               const isSelected = selectedIds.has(p.id)
               const isActive = activePageId === p.id
               const hiddenByFilter =
-                filteredByTags.length > 0 && !filteredByTags.some((x) => x.id === p.id)
+                filteredPages.length > 0 && !filteredPages.some((x) => x.id === p.id)
               return (
                 <li key={p.id} className="flex gap-1">
                   <button

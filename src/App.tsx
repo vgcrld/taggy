@@ -11,6 +11,9 @@ function App() {
   const pages = useAppStore((s) => s.pages)
   const activePageId = useAppStore((s) => s.activePageId)
   const addPage = useAppStore((s) => s.addPage)
+  const fieldTemplates = useAppStore((s) => s.fieldTemplates)
+  const defaultTemplateName = useAppStore((s) => s.defaultTemplateName)
+  const setDefaultTemplateName = useAppStore((s) => s.setDefaultTemplateName)
 
   const activePage = pages.find((p) => p.id === activePageId)
 
@@ -50,8 +53,26 @@ function App() {
           <h1 className="text-lg font-semibold tracking-tight text-[var(--text-h)]">Taggy</h1>
           <p className="text-xs text-[var(--text-muted)]">Tagged JSON pages · filters · graph</p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="hidden text-xs text-[var(--text-muted)] sm:inline">Shortcuts: E editor · G graph · N new</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <span className="hidden sm:inline">New doc template</span>
+            <select
+              className="max-w-[10rem] rounded-md border border-[var(--border)] bg-[var(--input-bg)] px-2 py-1 font-mono text-xs text-[var(--text-h)]"
+              value={defaultTemplateName ?? ''}
+              onChange={(e) => setDefaultTemplateName(e.target.value || null)}
+              title="When set, new pages use this template’s field layout (if the template is defined)"
+            >
+              <option value="">None</option>
+              {Object.keys(fieldTemplates)
+                .sort((a, b) => a.localeCompare(b))
+                .map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <span className="hidden text-xs text-[var(--text-muted)] lg:inline">Shortcuts: E editor · G graph · N new</span>
           <div className="inline-flex rounded-lg border border-[var(--border)] p-0.5">
             <button
               type="button"

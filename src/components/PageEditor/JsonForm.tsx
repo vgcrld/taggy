@@ -42,7 +42,15 @@ function ArrayItemsEditor({ index }: { index: number }) {
   )
 }
 
-function FieldRow({ index, onRemove }: { index: number; onRemove: () => void }) {
+function FieldRow({
+  index,
+  onRemove,
+  readOnlyStructure,
+}: {
+  index: number
+  onRemove: () => void
+  readOnlyStructure: boolean
+}) {
   const { register, watch, setValue, getValues } = useFormContext<PageFormValues>()
   const kind = watch(`fields.${index}.kind`)
   const label = watch(`fields.${index}.label`) ?? ''
@@ -96,22 +104,25 @@ function FieldRow({ index, onRemove }: { index: number; onRemove: () => void }) 
         <label className="block text-xs">
           <span className="text-[var(--text-muted)]">Label</span>
           <input
-            className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--input-bg)] px-2 py-1.5 text-sm"
+            className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--input-bg)] px-2 py-1.5 text-sm read-only:opacity-80"
+            readOnly={readOnlyStructure}
             {...register(`fields.${index}.label`)}
           />
         </label>
         <label className="block text-xs">
           <span className="text-[var(--text-muted)]">Key</span>
           <input
-            className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--input-bg)] px-2 py-1.5 font-mono text-sm"
+            className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--input-bg)] px-2 py-1.5 font-mono text-sm read-only:opacity-80"
+            readOnly={readOnlyStructure}
             {...register(`fields.${index}.key`)}
           />
         </label>
         <label className="block text-xs">
           <span className="text-[var(--text-muted)]">Value type</span>
           <select
-            className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--input-bg)] px-2 py-1.5 text-sm"
+            className="mt-1 w-full rounded border border-[var(--border)] bg-[var(--input-bg)] px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-70"
             value={kind}
+            disabled={readOnlyStructure}
             onChange={(e) => setFieldKind(e.target.value as 'scalar' | 'array')}
           >
             <option value="scalar">String</option>
@@ -119,9 +130,11 @@ function FieldRow({ index, onRemove }: { index: number; onRemove: () => void }) 
           </select>
         </label>
         <div className="flex items-end justify-end">
-          <button type="button" className="rounded px-2 py-1 text-xs text-red-500 hover:bg-red-500/10" onClick={onRemove}>
-            Remove field
-          </button>
+          {!readOnlyStructure && (
+            <button type="button" className="rounded px-2 py-1 text-xs text-red-500 hover:bg-red-500/10" onClick={onRemove}>
+              Remove field
+            </button>
+          )}
         </div>
       </div>
 
@@ -140,7 +153,11 @@ function FieldRow({ index, onRemove }: { index: number; onRemove: () => void }) 
   )
 }
 
-export function JsonForm() {
+type JsonFormProps = {
+  structureLocked?: boolean
+}
+
+export function JsonForm({ structureLocked = false }: JsonFormProps) {
   const { control } = useFormContext<PageFormValues>()
   const { fields, append, remove } = useFieldArray({
     control,
@@ -150,31 +167,47 @@ export function JsonForm() {
   return (
     <section className="rounded-xl border border-[var(--border)] bg-[var(--panel)] p-4 text-left">
       <h3 className="mb-3 text-sm font-semibold text-[var(--text-h)]">Fields</h3>
+      {structureLocked && (
+        <p className="mb-3 text-xs text-[var(--text-muted)]">
+          This template has a fixed field layout. You can edit values only.
+        </p>
+      )}
       {fields.length === 0 ? (
-        <p className="mb-3 text-sm text-[var(--text-muted)]">No fields yet. Add key/value rows or array fields.</p>
+        <p className="mb-3 text-sm text-[var(--text-muted)]">
+          {structureLocked
+            ? 'No fields yet. Save the page once with a template name to define the layout.'
+            : 'No fields yet. Add key/value rows or array fields.'}
+        </p>
       ) : (
         <ul className="mb-3 space-y-3">
           {fields.map((f, i) => (
-            <FieldRow key={f.id} index={i} onRemove={() => remove(i)} />
+            <FieldRow
+              key={f.id}
+              index={i}
+              readOnlyStructure={structureLocked}
+              onRemove={() => remove(i)}
+            />
           ))}
         </ul>
       )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="rounded-lg bg-[var(--accent)]/15 px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/25"
-          onClick={() => append({ label: '', key: '', kind: 'scalar', value: '' })}
-        >
-          + String
-        </button>
-        <button
-          type="button"
-          className="rounded-lg bg-[var(--accent)]/15 px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/25"
-          onClick={() => append({ label: '', key: '', kind: 'array', items: [''] })}
-        >
-          + Array
-        </button>
-      </div>
+      {!structureLocked && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="rounded-lg bg-[var(--accent)]/15 px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/25"
+            onClick={() => append({ label: '', key: '', kind: 'scalar', value: '' })}
+          >
+            + String
+          </button>
+          <button
+            type="button"
+            className="rounded-lg bg-[var(--accent)]/15 px-2 py-1 text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent)]/25"
+            onClick={() => append({ label: '', key: '', kind: 'array', items: [''] })}
+          >
+            + Array
+          </button>
+        </div>
+      )}
     </section>
   )
 }

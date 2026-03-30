@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { useAppStore } from '../../store/useAppStore'
 import type { Page } from '../../types'
+import { normalizeTemplateName } from '../../utils/fieldTemplate'
 import { documentFromPageFields, normalizePageField } from '../../utils/normalizePageField'
 import { InlineConfirmDelete } from '../InlineConfirmDelete'
 import { JsonForm } from './JsonForm'
@@ -12,6 +13,7 @@ import { TagEditor } from './TagEditor'
 function pageToFormValues(page: Page): PageFormValues {
   return {
     title: page.title,
+    templateName: page.templateName ?? '',
     fields: page.fields.length ? page.fields.map(normalizePageField) : [],
     tags: page.tags.length ? page.tags : [],
   }
@@ -26,6 +28,7 @@ export function PageEditor({ page }: Props) {
   const deletePage = useAppStore((s) => s.deletePage)
   const duplicatePage = useAppStore((s) => s.duplicatePage)
   const pages = useAppStore((s) => s.pages)
+  const fieldTemplates = useAppStore((s) => s.fieldTemplates)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
 
   const methods = useForm<PageFormValues>({
@@ -35,6 +38,11 @@ export function PageEditor({ page }: Props) {
   })
 
   const { control } = methods
+  const templateNameWatch = useWatch({ control, name: 'templateName' })
+  const templateNameForLock =
+    typeof templateNameWatch === 'string' ? templateNameWatch : page.templateName ?? ''
+  const lockedTn = normalizeTemplateName(templateNameForLock)
+  const structureLocked = Boolean(lockedTn && fieldTemplates[lockedTn]?.fields?.length)
   // Sync with initial page only. Do not reset when `page` updates from the store after save — that remounts fields and steals focus.
   // Switching pages remounts this component (`key={page.id}` in App), so defaultValues stay correct.
   const lastSerialized = useRef(JSON.stringify(pageToFormValues(page)))
@@ -53,6 +61,9 @@ export function PageEditor({ page }: Props) {
       const values = getValues()
       updatePage(page.id, {
         title: values.title,
+        templateName: values.templateName?.trim()
+          ? normalizeTemplateName(values.templateName)
+          : null,
         fields: values.fields,
         tags: values.tags,
       })
@@ -76,9 +87,32 @@ export function PageEditor({ page }: Props) {
           <p className="mt-2 font-mono text-xs text-[var(--text-muted)]">
             id: {page.id} · updated {new Date(page.updatedAt).toLocaleString()}
           </p>
+          <div className="mt-4">
+            <label className="block text-xs font-medium text-[var(--text-muted)]" htmlFor="page-template-name">
+              Template name
+            </label>
+            <input
+              id="page-template-name"
+              className="mt-1 w-full max-w-md rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 py-2 font-mono text-sm text-[var(--text-h)]"
+              placeholder="None — fields are free-form"
+              list="page-template-suggestions"
+              {...methods.register('templateName')}
+            />
+            <datalist id="page-template-suggestions">
+              {Object.keys(fieldTemplates)
+                .sort((a, b) => a.localeCompare(b))
+                .map((name) => (
+                  <option key={name} value={name} />
+                ))}
+            </datalist>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Same name shares one field layout across documents. Tags stay independent. Clear the name for
+              a free-form page.
+            </p>
+          </div>
         </header>
 
-        <JsonForm />
+        <JsonForm structureLocked={structureLocked} />
         <TagEditor />
 
         <div
@@ -99,6 +133,7 @@ export function PageEditor({ page }: Props) {
             onClick={() => {
               const raw = {
                 title: page.title,
+                templateName: page.templateName,
                 document: documentFromPageFields(page.fields),
                 fields: page.fields,
                 tags: page.tags,

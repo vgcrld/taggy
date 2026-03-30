@@ -1,6 +1,5 @@
 import {
   applyNodeChanges,
-  Background,
   Controls,
   MiniMap,
   ReactFlow,
@@ -14,7 +13,14 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import type { MouseEvent } from 'react'
 import type { PageNodeData } from '../../types'
 import { useAppStore } from '../../store/useAppStore'
-import { buildGraphNodes, layoutGrid, PAGE_NODE_TYPE } from '../../utils/graphUtils'
+import {
+  buildGraphNodes,
+  buildSameTagPairEdges,
+  layoutGrid,
+  PAGE_NODE_TYPE,
+} from '../../utils/graphUtils'
+import { applyPageFilters } from '../../utils/tagUtils'
+import { GraphTagSelectionProvider, useGraphTagSelection } from './GraphTagSelectionContext'
 import { PageNode } from './PageNode'
 
 const nodeTypes = { [PAGE_NODE_TYPE]: PageNode }
@@ -22,15 +28,28 @@ const nodeTypes = { [PAGE_NODE_TYPE]: PageNode }
 function GraphCanvas() {
   const pages = useAppStore((s) => s.pages)
   const tagFilters = useAppStore((s) => s.tagFilters)
+  const templateFilterNames = useAppStore((s) => s.templateFilterNames)
   const setActivePageId = useAppStore((s) => s.setActivePageId)
   const setViewMode = useAppStore((s) => s.setViewMode)
 
+  const { selectedTagSignatures, clearTagSelection } = useGraphTagSelection()
+
   const { fitView } = useReactFlow()
 
+  const visiblePages = useMemo(
+    () => applyPageFilters(pages, tagFilters, templateFilterNames),
+    [pages, tagFilters, templateFilterNames],
+  )
+
+  const edges = useMemo(
+    () => buildSameTagPairEdges(visiblePages, selectedTagSignatures),
+    [visiblePages, selectedTagSignatures],
+  )
+
   const built = useMemo(() => {
-    const raw = buildGraphNodes(pages, tagFilters)
+    const raw = buildGraphNodes(pages, tagFilters, templateFilterNames)
     return { nodes: layoutGrid(raw) }
-  }, [pages, tagFilters])
+  }, [pages, tagFilters, templateFilterNames])
 
   const [nodes, setNodes] = useState<Node<PageNodeData>[]>([])
 
@@ -81,6 +100,16 @@ function GraphCanvas() {
   return (
     <div className="flex h-full min-h-[320px] flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] bg-[var(--panel)] px-3 py-2">
+        {selectedTagSignatures.size > 0 && (
+          <button
+            type="button"
+            className="rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 py-1.5 text-xs font-medium text-[var(--text-h)] hover:bg-[var(--accent)]/15"
+            onClick={clearTagSelection}
+            title="Clear selected tags and hide same-tag links"
+          >
+            Clear tag links
+          </button>
+        )}
         <button
           type="button"
           className="ml-auto rounded-lg border border-[var(--border)] bg-[var(--input-bg)] px-3 py-1.5 text-xs font-medium text-[var(--text-h)] hover:bg-[var(--accent)]/15"
@@ -93,7 +122,7 @@ function GraphCanvas() {
       <div className="relative min-h-0 flex-1">
         <ReactFlow
           nodes={nodes}
-          edges={[]}
+          edges={edges}
           nodeTypes={nodeTypes}
           onNodesChange={onNodesChange}
           onNodeClick={onNodeClick}
@@ -104,7 +133,6 @@ function GraphCanvas() {
           minZoom={0.2}
           maxZoom={1.5}
         >
-          <Background gap={16} />
           <Controls />
           <MiniMap
             nodeStrokeWidth={2}
@@ -113,7 +141,8 @@ function GraphCanvas() {
         </ReactFlow>
       </div>
       <p className="border-t border-[var(--border)] px-3 py-2 text-[10px] text-[var(--text-muted)]">
-        Drag nodes to reposition. Tidy arranges in a grid. Click a node to edit.
+        Drag nodes to reposition. Tidy arranges in a grid. Click a node to edit. Click a tag to link
+        pages that share it; Ctrl/Cmd-click toggles extra tags. Lines connect pages with the same tag.
       </p>
     </div>
   )
@@ -122,7 +151,9 @@ function GraphCanvas() {
 export function GraphView() {
   return (
     <ReactFlowProvider>
-      <GraphCanvas />
+      <GraphTagSelectionProvider>
+        <GraphCanvas />
+      </GraphTagSelectionProvider>
     </ReactFlowProvider>
   )
 }

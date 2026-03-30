@@ -1,5 +1,49 @@
 import type { Page, Tag } from '../types'
+import { normalizeTemplateName } from './fieldTemplate'
 import { normalizeTag, normalizeTagKey, normalizeTagValue } from './normalizeTags'
+
+/** Sentinel for filtering pages with no template (not a real template name). */
+export const UNTEMPLATED_FILTER = '__untemplated'
+
+export function templateFilterDisplayLabel(value: string): string {
+  return value === UNTEMPLATED_FILTER ? '(no template)' : value
+}
+
+export function normalizeTemplateFilterNames(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const x of raw) {
+    if (typeof x !== 'string') continue
+    if (x === UNTEMPLATED_FILTER) {
+      out.push(UNTEMPLATED_FILTER)
+      continue
+    }
+    const n = normalizeTemplateName(x)
+    if (n) out.push(n)
+  }
+  return [...new Set(out)]
+}
+
+/** Sorted facet values for the template filter row (includes UNTEMPLATED_FILTER when any page has no template). */
+export function computeTemplateFilterFacets(pages: Page[]): string[] {
+  const names = new Set<string>()
+  let hasUntemplated = false
+  for (const p of pages) {
+    const tn = normalizeTemplateName(p.templateName)
+    if (tn) names.add(tn)
+    else hasUntemplated = true
+  }
+  const out = [...names].sort((a, b) => a.localeCompare(b))
+  if (hasUntemplated) out.unshift(UNTEMPLATED_FILTER)
+  return out
+}
+
+/** Stable id for a normalized key+value pair (for selection and edge logic). */
+export function tagSignature(tag: Tag): string {
+  const n = normalizeTag(tag)
+  if (!n.key) return ''
+  return `${n.key}\0${n.value}`
+}
 
 /** Append a tag if the same key+value is not already present. */
 export function appendTagIfAbsent(tags: Tag[], add: Tag): Tag[] {
@@ -63,19 +107,41 @@ export function filterPagesByTags(
   return pages.filter((p) => pageMatchesTagFilters(p, tagFilters))
 }
 
+function pageMatchesTemplateFilter(page: Page, selected: string[]): boolean {
+  if (selected.length === 0) return true
+  const tn = normalizeTemplateName(page.templateName)
+  return selected.some((s) => {
+    if (s === UNTEMPLATED_FILTER) return tn === null
+    return tn === s
+  })
+}
+
+/** Tag filters (AND across keys), then template filter (OR within selected template names). */
+export function applyPageFilters(
+  pages: Page[],
+  tagFilters: Record<string, string[]>,
+  templateFilterNames: string[],
+): Page[] {
+  const byTags = filterPagesByTags(pages, tagFilters)
+  if (templateFilterNames.length === 0) return byTags
+  return byTags.filter((p) => pageMatchesTemplateFilter(p, templateFilterNames))
+}
+
 /**
- * Pages that match the current tag filters; if filters exclude every page, returns all pages
+ * Pages that match the current filters; if filters exclude every page, returns all pages
  * (same fallback as the sidebar list when no row would match).
  */
 export function pagesMatchingVisibleFilter(
   pages: Page[],
   tagFilters: Record<string, string[]>,
+  templateFilterNames: string[],
 ): Page[] {
-  const f = filterPagesByTags(pages, tagFilters)
+  const f = applyPageFilters(pages, tagFilters, templateFilterNames)
   if (pages.length === 0) return []
   if (f.length === 0) {
-    const hasActiveFilters = Object.keys(tagFilters).some((k) => (tagFilters[k]?.length ?? 0) > 0)
-    if (hasActiveFilters) return pages
+    const hasTagFilters = Object.keys(tagFilters).some((k) => (tagFilters[k]?.length ?? 0) > 0)
+    const hasTemplateFilters = templateFilterNames.length > 0
+    if (hasTagFilters || hasTemplateFilters) return pages
   }
   return f.length > 0 ? f : pages
 }

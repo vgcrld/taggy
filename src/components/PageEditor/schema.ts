@@ -18,6 +18,7 @@ const pageFieldSchema = z.discriminatedUnion('kind', [scalarFieldSchema, arrayFi
 
 export const pageFormSchema = z.object({
   title: z.string().min(1, 'Title is required'),
+  templateName: z.string().optional(),
   fields: z.array(pageFieldSchema),
   tags: z.array(
     z.object({

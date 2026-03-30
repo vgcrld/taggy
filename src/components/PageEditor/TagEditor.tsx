@@ -35,6 +35,7 @@ type AddTagMode = 'this-document' | 'all-documents' | 'all-unfiltered-documents'
 export function TagEditor() {
   const pages = useAppStore((s) => s.pages)
   const tagFilters = useAppStore((s) => s.tagFilters)
+  const templateFilterNames = useAppStore((s) => s.templateFilterNames)
   const updatePage = useAppStore((s) => s.updatePage)
   const { register, control } = useFormContext<PageFormValues>()
   const [addTagMode, setAddTagMode] = useState<AddTagMode>('this-document')
@@ -64,7 +65,9 @@ export function TagEditor() {
     const value = normalizeTagValue(bulkValue)
     if (!key || !bulkTarget) return
     const targets =
-      bulkTarget === 'all-documents' ? pages : pagesMatchingVisibleFilter(pages, tagFilters)
+      bulkTarget === 'all-documents'
+        ? pages
+        : pagesMatchingVisibleFilter(pages, tagFilters, templateFilterNames)
     for (const p of targets) {
       const next = appendTagIfAbsent(p.tags, { key, value })
       if (next !== p.tags) {
@@ -75,7 +78,7 @@ export function TagEditor() {
     setBulkTarget(null)
     setBulkKey('')
     setBulkValue('')
-  }, [bulkKey, bulkValue, bulkTarget, pages, tagFilters, updatePage])
+  }, [bulkKey, bulkValue, bulkTarget, pages, tagFilters, templateFilterNames, updatePage])
 
   const onAddTagClick = () => {
     if (addTagMode === 'this-document') {
